@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+		<meta name="color-scheme" content="dark">
+		<title>Buckshot Roulette — 单机汉化网页版</title>
+		<style>
+			html, body {
+				margin: 0; padding: 0; height: 100%; background: #000; color: #d9d9d9;
+				font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+				overflow: hidden; touch-action: none;
+			}
+			#stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+			#canvas { display: block; outline: none; background: #000; color: #fff; width: 100%; height: 100%; }
+
+			#status { position: absolute; inset: 0; display: flex; flex-direction: column;
+				align-items: center; justify-content: center; gap: 14px; pointer-events: none;
+				text-align: center; transition: opacity .45s ease; }
+			#status.hidden { opacity: 0; }
+			#status-title { font-size: 22px; letter-spacing: .18em; color: #cfcfcf; }
+			#status-sub { font-size: 13px; line-height: 1.75; color: #8a8a8a; max-width: 36em; }
+			#status-bar { width: min(440px, 64vw); height: 6px; padding: 1px; border: 1px solid #3a3a3a; background: #141414; }
+			#status-bar-inner { height: 100%; width: 0; background: #b7b7b7; transition: width .25s linear; }
+			#status-notice { max-width: min(680px, 84vw); padding: 12px 16px; border: 1px solid #4a2222;
+				background: #1a1010; color: #e2b4b4; font-size: 13px; line-height: 1.65;
+				white-space: pre-wrap; text-align: left; }
+			#status-notice:empty { display: none; }
+
+			/* ---- 制作者署名（启动页醒目展示） ---- */
+			#credit { margin-top: 10px; max-width: min(720px, 88vw);
+				padding: 12px 18px; text-align: left;
+				border: 1px solid rgba(226, 178, 90, .45);
+				border-left: 3px solid #e2b25a;
+				background: rgba(38, 29, 14, .78);
+				color: #f0d9ab; font-size: 14.5px; line-height: 1.85;
+				letter-spacing: .02em; border-radius: 3px;
+				box-shadow: 0 0 18px rgba(226, 178, 90, .12); }
+			#credit b { color: #ffd98a; font-weight: 600; }
+			#credit .tag { display: inline-block; margin-right: 8px; padding: 1px 7px;
+				border: 1px solid rgba(226, 178, 90, .55); border-radius: 2px;
+				font-size: 11.5px; letter-spacing: .12em; color: #e2b25a;
+				vertical-align: 2px; }
+			#audio-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+				font-size: 12px; color: #6f6f6f; letter-spacing: .08em; pointer-events: none;
+				transition: opacity .4s ease; }
+
+			/* ---- 画质面板 ---- */
+			#qbtn { position: absolute; top: 12px; right: 12px; z-index: 20;
+				padding: 8px 14px; font-size: 13px; letter-spacing: .06em;
+				color: #cfcfcf; background: rgba(20,20,20,.72); border: 1px solid #3c3c3c;
+				border-radius: 3px; cursor: pointer; backdrop-filter: blur(4px); }
+			#qbtn:hover { color: #fff; border-color: #6a6a6a; }
+			#qpanel { position: absolute; top: 52px; right: 12px; z-index: 21; width: 272px;
+				padding: 14px 16px 16px; background: rgba(14,14,14,.94); border: 1px solid #3c3c3c;
+				border-radius: 4px; font-size: 13px; line-height: 1.5; display: none; }
+			#qpanel.open { display: block; }
+			#qpanel h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .12em; color: #e6e6e6; }
+			#qpanel .row { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; gap: 10px; }
+			#qpanel .row label { color: #9a9a9a; flex: 0 0 auto; }
+			#qpanel select { flex: 1 1 auto; min-width: 0; background: #1b1b1b; color: #ddd;
+				border: 1px solid #3a3a3a; border-radius: 2px; padding: 4px 6px; font-size: 12px; }
+			#qpanel .hint { margin-top: 10px; font-size: 11px; line-height: 1.65; color: #6d6d6d; }
+			#qpanel .foot { margin-top: 12px; display: flex; gap: 8px; }
+			#qpanel button { flex: 1; padding: 6px 8px; font-size: 12px; cursor: pointer;
+				background: #232323; color: #d0d0d0; border: 1px solid #3f3f3f; border-radius: 2px; }
+			#qpanel button:hover { background: #2c2c2c; color: #fff; }
+			#qclose { position: absolute; top: 8px; right: 10px; background: none; border: 0;
+				color: #7a7a7a; font-size: 15px; cursor: pointer; padding: 2px 6px; }
+			@media (max-width: 520px) { #qpanel { width: calc(100vw - 24px); } }
+
+			#wrap { position: absolute; inset: 0; z-index: 30; display: none; align-items: center;
+				justify-content: center; background: rgba(0,0,0,.86); padding: 20px;
+				font-size: 14px; line-height: 1.8; color: #c9c9c9; overflow: auto; }
+			#wrap.open { display: flex; }
+			#wrap-box { max-width: 660px; background: #101010; border: 1px solid #3a3a3a;
+				border-radius: 5px; padding: 22px 26px 24px; }
+			#wrap h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: .06em; color: #eaeaea; font-weight: 600; }
+			#wrap p { margin: 0 0 10px; }
+			#wrap .lead { color: #a8a8a8; }
+			#wrap .small { font-size: 12px; color: #838383; }
+			#wrap code { background: #1b1b1b; border: 1px solid #333; border-radius: 2px;
+				padding: 1px 5px; font-size: 12px; color: #cfcfcf; }
+			.wrap-btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
+			.wrap-btns button { padding: 9px 16px; font-size: 13px; cursor: pointer;
+				background: #232323; color: #e0e0e0; border: 1px solid #454545; border-radius: 3px; }
+			.wrap-btns button:hover { background: #2f2f2f; color: #fff; border-color: #6a6a6a; }
+		</style>
+	</head>
+	<body>
+		<div id="stage">
+			<canvas id="canvas">你的浏览器不支持 HTML5 canvas，请更换新版 Chrome / Edge / Firefox。</canvas>
+		</div>
+
+		<div id="status">
+			<div id="status-title">BUCKSHOT ROULETTE</div>
+			<div id="status-sub">单机 · 简体中文 · 网页版<br><span id="status-step">正在加载资源</span></div>
+			<div id="credit">
+				<span class="tag">制作</span>该网页汉化版本由 <b>神域AI开发者 B.X.H「白羊」</b> 使用
+				<b>DeepSeek Harness</b> 接入深度求索官方模型 <b>DeepSeek V4.1 Flash 1017</b> 的 API 制作，<b>免费供大家使用</b>。
+			</div>
+			<div id="status-bar"><div id="status-bar-inner"></div></div>
+			<div id="status-notice"></div>
+		</div>
+		<div id="audio-hint">点击画面以启用声音</div>
+
+		<div id="wrap">
+			<div id="wrap-box">
+				<h2>还差一步：需要本地服务</h2>
+				<p class="lead">这个页面用了 WebAssembly 多线程，浏览器只在满足「跨域隔离」（COOP/COEP 两个响应头）时才会放行。
+				直接双击 HTML（<code>file://</code>）或放在不带头部的静态服务器上时，引擎无法启动。</p>
+				<p class="lead">点下面的按钮，会在<b>本文件所在目录</b>生成一个启动器：双击它 → 自动起本地服务并打开浏览器 → 就能玩。
+				不需要再下载别的东西，也不需要联网。</p>
+				<div class="wrap-btns">
+					<button id="wrap-bat" type="button">生成 Windows 启动器（.bat）</button>
+					<button id="wrap-sh" type="button">生成 macOS / Linux 启动器（.command）</button>
+				</div>
+				<p class="lead small">已经有服务器？把 COOP/COEP 头加上再访问本文件即可：
+					<code>Cross-Origin-Opener-Policy: same-origin</code>、
+					<code>Cross-Origin-Embedder-Policy: require-corp</code>。</p>
+				<p id="wrap-status" class="lead small"></p>
+			</div>
+		</div>
+
+		<button id="qbtn" type="button">画质</button>
+		<div id="qpanel">
+			<button id="qclose" type="button" title="关闭">×</button>
+			<h3>画质设置</h3>
+			<div class="row"><label>预设</label>
+				<select id="q-preset">
+					<option value="auto">自动（按设备判断）</option>
+					<option value="low">省电</option>
+					<option value="bal">平衡</option>
+					<option value="hd">高清</option>
+					<option value="ultra">极致</option>
+				</select>
+			</div>
+			<div class="row"><label>清晰度</label>
+				<select id="q-mode">
+					<option value="viewport">标准（960×540 视口拉伸）</option>
+					<option value="canvas_items">高清（3D 原生分辨率）</option>
+				</select>
+			</div>
+			<div class="row"><label>渲染像素比</label>
+				<select id="q-dpr">
+					<option value="0.75">0.75×（省电）</option>
+					<option value="1">1.0×</option>
+					<option value="1.5">1.5×</option>
+					<option value="2">2.0×（高分屏）</option>
+				</select>
+			</div>
+			<div class="row"><label>抗锯齿</label>
+				<select id="q-msaa">
+					<option value="0">关闭</option>
+					<option value="1">2×</option>
+					<option value="2">4×</option>
+					<option value="3">8×</option>
+				</select>
+			</div>
+			<div class="row"><label>阴影</label>
+				<select id="q-shadow">
+					<option value="0">关闭</option>
+					<option value="1">低（1024）</option>
+					<option value="2">中（2048）</option>
+					<option value="3">高（4096）</option>
+				</select>
+			</div>
+			<div class="row"><label>帧率上限</label>
+				<select id="q-fps">
+					<option value="30">30 帧</option>
+					<option value="60">60 帧</option>
+					<option value="120">120 帧</option>
+					<option value="0">不限制</option>
+				</select>
+			</div>
+			<div class="hint">清晰度、抗锯齿、阴影、帧率即时生效；渲染像素比改动会重设画布。设置保存在本机浏览器里。</div>
+			<div class="foot"><button id="q-reset" type="button">恢复默认</button></div>
+		</div>
+
+		<script>
+		/* ======================================================================
+		   画质档位：落到 localStorage，通过 window.BRQuality 交给引擎内的
+		   WebQuality 自动加载（GDScript 侧轮询，无需重载页面）。
+		   ====================================================================== */
+		(function () {
+			const KEY = "br.quality.v2";
+			const PRESETS = {
+				low:   { mode: "viewport",     dpr: 0.75, msaa: 0, shadow: 1, fps: 30 },
+				bal:   { mode: "viewport",     dpr: 1,    msaa: 0, shadow: 2, fps: 60 },
+				hd:    { mode: "canvas_items", dpr: 1.5,  msaa: 2, shadow: 3, fps: 60 },
+				ultra: { mode: "canvas_items", dpr: 2,    msaa: 3, shadow: 3, fps: 0 }
+			};
+
+			function detect() {
+				const cores = navigator.hardwareConcurrency || 4;
+				const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+				const small = Math.min(screen.width, screen.height) < 720;
+				if (mobile || small) { return "low"; }
+				if (cores >= 8) { return "hd"; }
+				return "bal";
+			}
+
+			function load() {
+				let saved = null;
+				try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { saved = null; }
+				if (saved && typeof saved === "object") { return saved; }
+				return Object.assign({ preset: "auto" }, PRESETS[detect()]);
+			}
+
+			const state = load();
+			const nativeDpr = window.devicePixelRatio || 1;
+			let dprCap = Math.min(nativeDpr, Number(state.dpr) || 1);
+			try {
+				Object.defineProperty(window, "devicePixelRatio", {
+					configurable: true,
+					get: function () { return dprCap; }
+				});
+			} catch (e) { /* 只读环境 */ }
+
+			function effective() {
+				const p = (state.preset && state.preset !== "auto") ? state.preset : detect();
+				return Object.assign({}, PRESETS[p] || PRESETS.bal, state);
+			}
+
+			function payload() {
+				const e = effective();
+				return { mode: e.mode, msaa: Number(e.msaa) || 0, shadow: Number(e.shadow) || 0, fps: Number(e.fps) || 0 };
+			}
+
+			window.BRQuality = {
+				read: function () { return JSON.stringify(payload()); },
+				state: state,
+				presets: PRESETS,
+				effective: effective,
+				detect: detect,
+				setDpr: function (v) {
+					dprCap = Math.min(nativeDpr, Number(v) || 1);
+					window.dispatchEvent(new Event("resize"));
+				}
+			};
+
+			const $ = function (id) { return document.getElementById(id); };
+
+			function syncUI() {
+				const e = effective();
+				$("q-preset").value = state.preset || "auto";
+				$("q-mode").value = e.mode;
+				$("q-dpr").value = String(e.dpr);
+				$("q-msaa").value = String(e.msaa);
+				$("q-shadow").value = String(e.shadow);
+				$("q-fps").value = String(e.fps);
+			}
+
+			function save() {
+				try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+			}
+
+			$("q-preset").addEventListener("change", function () {
+				const name = this.value;
+				state.preset = name;
+				Object.assign(state, PRESETS[name === "auto" ? detect() : name]);
+				window.BRQuality.setDpr(state.dpr);
+				save(); syncUI();
+			});
+			$("q-mode").addEventListener("change", function () { state.mode = this.value; save(); });
+			$("q-dpr").addEventListener("change", function () {
+				state.dpr = Number(this.value); window.BRQuality.setDpr(state.dpr); save();
+			});
+			$("q-msaa").addEventListener("change", function () { state.msaa = Number(this.value); save(); });
+			$("q-shadow").addEventListener("change", function () { state.shadow = Number(this.value); save(); });
+			$("q-fps").addEventListener("change", function () { state.fps = Number(this.value); save(); });
+			$("q-reset").addEventListener("click", function () {
+				try { localStorage.removeItem(KEY); } catch (e) {}
+				Object.keys(state).forEach(function (k) { delete state[k]; });
+				Object.assign(state, { preset: "auto" }, PRESETS[detect()]);
+				window.BRQuality.setDpr(state.dpr);
+				save(); syncUI();
+			});
+			$("qbtn").addEventListener("click", function () { $("qpanel").classList.toggle("open"); });
+			$("qclose").addEventListener("click", function () { $("qpanel").classList.remove("open"); });
+
+			syncUI();
+		}());
+		</script>
+
+		<script src="index.js"></script>
+
+		<script>
+		/* ======================================================================
+		   启动：装好内嵌资源（单文件模式）-> 启动引擎 -> 隐藏载入层
+		   ====================================================================== */
+		(function () {
+			const statusEl = document.getElementById("status");
+			const stepEl = document.getElementById("status-step");
+			const barEl = document.getElementById("status-bar");
+			const barInner = document.getElementById("status-bar-inner");
+			const noticeEl = document.getElementById("status-notice");
+			const hintEl = document.getElementById("audio-hint");
+
+			function setProgress(done, total, label) {
+				if (total > 0) { barInner.style.width = Math.min(100, (done / total) * 100) + "%"; }
+				if (label) { stepEl.textContent = label; }
+			}
+			function fail(prefix, err) {
+				const msg = err && (err.stack || err.message) ? (err.stack || err.message) : String(err);
+				console.error(prefix, err);
+				noticeEl.textContent = prefix + "\n" + msg;
+				barEl.style.display = "none";
+				statusEl.classList.remove("hidden");
+				statusEl.style.display = "flex";
+			}
+			window.addEventListener("error", function (e) { fail("运行错误：", e.error || e.message); });
+			window.addEventListener("unhandledrejection", function (e) { fail("启动失败：", e.reason); });
+
+			function unlockAudio() {
+				hintEl.style.opacity = "0";
+				window.removeEventListener("pointerdown", unlockAudio);
+				window.removeEventListener("keydown", unlockAudio);
+			}
+			window.addEventListener("pointerdown", unlockAudio, { passive: true });
+			window.addEventListener("keydown", unlockAudio);
+
+			const missing = Engine.getMissingFeatures();
+			if (missing.length !== 0) {
+				fail("当前浏览器缺少运行本游戏所需的特性：", missing.join("\n") +
+					"\n\n请使用最新版 Chrome / Edge / Firefox，并通过 http(s) 访问（服务端需开启 COOP/COEP 跨域隔离头）。");
+				return;
+			}
+
+			const GODOT_CONFIG = {
+				args: [],
+				canvasResizePolicy: 2,
+				executable: "index",
+				mainPack: "https://github.com/wssm401087/demon-pck-storage/releases/download/v1.0/index.pck",
+				focusCanvas: true,
+				experimentalVFS: false,
+				gdextensionLibs: [],
+				fileSizes: {"index.pck": 576385056, "index.wasm": 28972640}
+			};
+
+			/* 单文件模式：引擎胶水/音频 worklet 从内嵌源码走 blob，
+			   wasm/pck 从 base64 分块解码成 blob，再垫一层 fetch 指过去。 */
+			async function installEmbeddedAssets() {
+				const blocks = document.querySelectorAll("script[data-br-asset]");
+				const glueSrc = window.__BR_GLUE_SRC || null;
+				if (!glueSrc && !blocks.length) { return false; }
+
+				if (glueSrc) {
+					const glueUrl = URL.createObjectURL(new Blob([glueSrc], { type: "text/javascript" }));
+					const RealWorker = window.Worker;
+					window.Worker = function (url, opts) {
+						const u = String(url);
+						if (u.indexOf("index.js") !== -1 || u.indexOf("worker.js") !== -1) {
+							return new RealWorker(glueUrl, opts);
+						}
+						return new RealWorker(url, opts);
+					};
+					const workletEl = document.getElementById("br-worklet-src");
+					if (workletEl && window.AudioWorklet) {
+						const wUrl = URL.createObjectURL(new Blob([workletEl.textContent], { type: "text/javascript" }));
+						const proto = AudioWorklet.prototype;
+						const realAdd = proto.addModule;
+						proto.addModule = function (url, opts) {
+							const u = String(url);
+							return realAdd.call(this, u.indexOf("audio.worklet") !== -1 ? wUrl : u, opts);
+						};
+					}
+				}
+
+				if (!blocks.length) { return true; }
+
+				// 多个 <script> 块可能是同一种资源（wasm 37 MB base64 要切成 5 块），
+				// 必须按 kind 累加后再一次性生成 Blob，不能每块覆盖。
+				const acc = {};
+				for (const block of blocks) {
+					const kind = block.dataset.brAsset;          // wasm | pck
+					const text = block.textContent;
+					const total = text.length;
+					const CHUNK = 1 << 20;                       // 1 MB base64 / step
+					const bucket = (acc[kind] = acc[kind] || []);
+					for (let done = 0; done < total; done += CHUNK) {
+						let slice = text.substr(done, CHUNK);
+						if (slice.length % 4) { slice = slice.slice(0, slice.length - (slice.length % 4)); }
+						const bin = atob(slice);
+						const bytes = new Uint8Array(bin.length);
+						for (let i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+						bucket.push(bytes);
+						setProgress(done + CHUNK, total, "正在解包 " + kind.toUpperCase() + " 资源 " +
+							Math.min(100, Math.round(((done + CHUNK) / total) * 100)) + "%");
+						await new Promise(function (r) { setTimeout(r, 0); });
+					}
+					block.textContent = "";                       // 立刻释放页面里的 base64 文本
+				}
+				const blobs = {};
+				for (const kind in acc) {
+					blobs[kind] = new Blob(acc[kind], {
+						type: kind === "wasm" ? "application/wasm" : "application/octet-stream"
+					});
+					acc[kind].length = 0;
+				}
+				const urls = {};
+				for (const kind in blobs) {
+					urls["index." + kind] = URL.createObjectURL(blobs[kind]);
+					GODOT_CONFIG.fileSizes["index." + kind] = blobs[kind].size;
+				}
+				const realFetch = window.fetch.bind(window);
+				window.fetch = function (input, init) {
+					const url = typeof input === "string" ? input : (input && input.url) || "";
+					for (const key in urls) {
+						// blob: URLs reject some request modes (credentials/range), so the
+						// engine's init object is deliberately dropped here.
+						if (url.indexOf(key) !== -1) { return realFetch(urls[key]); }
+					}
+					return realFetch(input, init);
+				};
+				return true;
+			}
+
+			/* ---- 没有跨域隔离时：给一个自产启动器，仍然只需要这一个文件 ---- */
+			const PY = [
+				"import http.server, socketserver, os, sys, threading, webbrowser",
+				"",
+				"HERE = os.path.dirname(os.path.abspath(sys.argv[0]))",
+				"os.chdir(HERE)",
+				"TARGET = __TARGET__",
+				"",
+				"class Handler(http.server.SimpleHTTPRequestHandler):",
+				"    def end_headers(self):",
+				"        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')",
+				"        self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')",
+				"        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')",
+				"        self.send_header('Cache-Control', 'max-age=3600')",
+				"        super().end_headers()",
+				"    def log_message(self, *args):",
+				"        pass",
+				"",
+				"socketserver.TCPServer.allow_reuse_address = True",
+				"server = None",
+				"for port in range(8077, 8097):",
+				"    try:",
+				"        server = socketserver.ThreadingTCPServer(('127.0.0.1', port), Handler)",
+				"        break",
+				"    except OSError:",
+				"        continue",
+				"if server is None:",
+				"    print('没有可用端口（8077-8096 全被占用）')",
+				"    sys.exit(1)",
+				"url = 'http://127.0.0.1:%d/' % server.server_address[1]",
+				"print('游戏地址：' + url + TARGET)",
+				"print('保持本窗口开启；关闭即停止服务。')",
+				"threading.Timer(1.2, lambda: webbrowser.open(url + TARGET)).start()",
+				"server.serve_forever()"
+			].join("\n");
+
+			function launcherText(kind) {
+				const name = decodeURIComponent(location.pathname.split("/").pop() || "index.html");
+				const py = PY.replace("__TARGET__", JSON.stringify(name));
+				if (kind === "bat") {
+					const head = '@echo off & cd /d "%~dp0" & python -x "%~f0" || py -3 -x "%~f0" & pause & exit /b';
+					return head + "\r\n" + py.replace(/\n/g, "\r\n") + "\r\n";
+				}
+				return "#!/usr/bin/env python3\n" + py + "\n";
+			}
+
+			function download(filename, text) {
+				const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+				const a = document.createElement("a");
+				a.href = URL.createObjectURL(blob);
+				a.download = filename;
+				document.body.appendChild(a);
+				a.click();
+				setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+			}
+
+			function showWrapPanel() {
+				document.getElementById("wrap").classList.add("open");
+				statusEl.style.display = "none";
+				document.getElementById("wrap-bat").addEventListener("click", function () {
+					download("启动游戏.bat", launcherText("bat"));
+					document.getElementById("wrap-status").textContent =
+						"已生成「启动游戏.bat」——双击它即可（本机需已安装 Python 3）。";
+				});
+				document.getElementById("wrap-sh").addEventListener("click", function () {
+					download("start-game.command", launcherText("sh"));
+					document.getElementById("wrap-status").textContent =
+						"已生成「start-game.command」——macOS 双击运行；Linux 用 python3 运行它。";
+				});
+			}
+
+			async function boot() {
+				if (!(window.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined")) {
+					showWrapPanel();
+					return;
+				}
+				try {
+					//await installEmbeddedAssets();
+				} catch (e) {
+					fail("资源解包失败：", e);
+					return;
+				}
+				stepEl.textContent = "正在启动引擎";
+				const engine = new Engine(GODOT_CONFIG);
+				engine.startGame({
+					onProgress: function (current, total) { setProgress(current, total); }
+				}).then(function () {
+					statusEl.classList.add("hidden");
+					setTimeout(function () { statusEl.style.display = "none"; }, 600);
+				}, function (err) { fail("启动失败：", err); });
+			}
+
+			// 单文件模式下 base64 数据块排在脚本之后，等 DOM 解析完再取。
+			if (document.readyState === "loading") {
+				document.addEventListener("DOMContentLoaded", boot);
+			} else {
+				boot();
+			}
+		}());
+		</script>
+		
+	</body>
+</html>
